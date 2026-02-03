@@ -1,0 +1,13 @@
+#!/usr/bin/env python
+"""Run the repository test suite in a Windows-friendly way.
+
+Usage:
+  python run_tests
+  or on Unix: ./run_tests
+"""
+import sys
+import subprocess
+
+if __name__ == "__main__":
+    rc = subprocess.call([sys.executable, "-m", "pytest", "-q"])  # -q for concise output
+    sys.exit(rc)

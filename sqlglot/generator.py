@@ -703,9 +703,18 @@ class Generator:
         return f"PRIMARY KEY"
 
     def uniquecolumnconstraint_sql(self, expression: exp.UniqueColumnConstraint) -> str:
+        # Generate a UNIQUE constraint similarly to index column constraints.
+        # Use `KEY` as the keyword (MySQL synonym for INDEX) to match common usage.
         this = self.sql(expression, "this")
         this = f" {this}" if this else ""
-        return f"UNIQUE{this}"
+        # Prefer clear `index_type` but fall back to legacy `type` if present
+        type_ = self.sql(expression, "index_type") or self.sql(expression, "type")
+        type_ = f" USING {type_}" if type_ else ""
+        schema = self.sql(expression, "schema")
+        schema = f" {schema}" if schema else ""
+        options = self.expressions(expression, key="options", sep=" ")
+        options = f" {options}" if options else ""
+        return f"UNIQUE KEY{this}{type_}{schema}{options}"
 
     def createable_sql(self, expression: exp.Create, locations: t.DefaultDict) -> str:
         return self.sql(expression, "this")

@@ -2449,16 +2449,24 @@ class Parser(metaclass=_Parser):
             primary = self._match_text_seq("PRIMARY")
             amp = self._match_text_seq("AMP")
 
-            if not self._match(TokenType.INDEX):
+            # Accept either INDEX or KEY (MySQL uses KEY as a synonym for INDEX)
+            # Accept either INDEX token or textual KEY (as MySQL treats KEY as a synonym)
+            if not (self._match(TokenType.INDEX) or self._match_text_seq("KEY")):
                 return None
 
             index = self._parse_id_var()
             table = None
 
-        using = self._parse_field() if self._match(TokenType.USING) else None
+        # The USING clause can appear either before or after the column list in MySQL.
+        using = None
+        if self._match(TokenType.USING):
+            using = self._parse_field()
 
         if self._match(TokenType.L_PAREN, advance=False):
             columns = self._parse_wrapped_csv(self._parse_ordered)
+            # Support USING after columns as well (e.g. UNIQUE KEY (b) USING BTREE)
+            if self._match(TokenType.USING):
+                using = self._parse_field()
         else:
             columns = None
 
