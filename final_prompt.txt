@@ -1,0 +1,72 @@
+Context:
+There is a bug in the MySQL dialect implementation where certain valid MySQL DDL statements involving UNIQUE KEY constraints fail to parse or generate correctly.
+
+Example of valid MySQL SQL that currently fails:
+CREATE TABLE foo (
+  a BIGINT,
+  UNIQUE KEY (b) USING BTREE
+)
+
+According to MySQL syntax rules, UNIQUE KEY constraints may specify an index type (e.g. USING BTREE or USING HASH), similar to regular INDEX definitions.
+
+Observed issues:
+- The MySQL parser accepts "USING <index_type>" for INDEX, but rejects it for UNIQUE KEY
+- The AST representation for UNIQUE constraints does not retain index type information
+- The SQL generator cannot emit index type information for UNIQUE constraints
+
+Task:
+Extend the MySQL dialect implementation so that UNIQUE KEY constraints fully support optional index type specification.
+
+Functional requirements:
+1. Parser layer:
+   - Update UNIQUE KEY parsing to accept an optional "USING <index_type>" clause
+   - Ensure the parsed index type is preserved in the resulting AST
+
+2. Expression / AST layer:
+   - Extend the UNIQUE constraint expression to store index type information
+   - Use clear, unambiguous field names (e.g. "index_type")
+   - Keep structure consistent with existing INDEX constraint representations
+
+3. Generator layer:
+   - When generating SQL, emit index type information for UNIQUE constraints in valid MySQL syntax if present
+   - Do not change existing behavior for PRIMARY KEY or non-unique INDEX
+
+Design constraints:
+- Maintain symmetry between UNIQUE KEY and INDEX handling where applicable
+- Avoid special-case hacks; prefer reuse of existing patterns
+- Do not introduce regressions in other dialects or constraint types
+- Parsing and generating the example SQL above should round-trip correctly
+
+Testing & delivery requirements (mandatory):
+
+A) Tests:
+   - Add or update tests to cover:
+     * CREATE TABLE with UNIQUE KEY (...) USING BTREE
+     * CREATE TABLE with UNIQUE KEY (...) without index type
+     * Regular INDEX (...) USING BTREE (regression coverage)
+     * Round-trip behavior: parse -> generate -> parse for UNIQUE KEY cases
+   - Tests must run offline and not depend on an external database.
+
+B) One-click test script:
+   - Provide a script named "run_tests" at the repository root.
+   - The script must run the full test suite with a single command.
+   - It must work on Windows (cmd or PowerShell).
+   - If implemented via Python, use a Windows-compatible invocation
+     (e.g. `python -m pytest`).
+   - The script must exit with a non-zero code if any test fails.
+
+C) Documentation deliverables:
+   1) README:
+      - Describe the bug at a high level
+      - Explain the fix strategy and affected components
+      - Document how to run tests using the "run_tests" script on Windows
+   2) Code change summary document (e.g. CODE_DIFF.md):
+      - List each modified file and the reason for the change
+      - Explain how parser, AST, and generator changes work together
+      - Summarize new or updated tests and what they validate
+
+Acceptance criteria:
+- The provided example SQL parses successfully using the MySQL dialect.
+- Generated SQL includes index type information for UNIQUE constraints when present.
+- All tests pass via the "run_tests" script on Windows.
+- README and code change summary documents are included and accurate.

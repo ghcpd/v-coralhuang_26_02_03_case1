@@ -1354,7 +1354,17 @@ class TitleColumnConstraint(ColumnConstraintKind):
 
 
 class UniqueColumnConstraint(ColumnConstraintKind):
-    arg_types = {"this": False}
+    # Mirror IndexColumnConstraint arg types to preserve index type and options
+    # Use both `index_type` (clear name) and `type` (backwards compatibility)
+    arg_types = {
+        "this": False,
+        # Schema (column list) is optional for unique constraints
+        "schema": False,
+        "kind": False,
+        "index_type": False,
+        "type": False,
+        "options": False,
+    }
 
 
 class UppercaseColumnConstraint(ColumnConstraintKind):

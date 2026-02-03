@@ -1,0 +1,509 @@
+User: Context:
+There is a bug in the MySQL dialect implementation where certain valid MySQL DDL statements involving UNIQUE KEY constraints fail to parse or generate correctly.
+
+Example of valid MySQL SQL that currently fails:
+CREATE TABLE foo (
+  a BIGINT,
+  UNIQUE KEY (b) USING BTREE
+)
+
+According to MySQL syntax rules, UNIQUE KEY constraints may specify an index type (e.g. USING BTREE or USING HASH), similar to regular INDEX definitions.
+
+Observed issues:
+- The MySQL parser accepts "USING <index_type>" for INDEX, but rejects it for UNIQUE KEY
+- The AST representation for UNIQUE constraints does not retain index type information
+- The SQL generator cannot emit index type information for UNIQUE constraints
+
+Task:
+Extend the MySQL dialect implementation so that UNIQUE KEY constraints fully support optional index type specification.
+
+Functional requirements:
+1. Parser layer:
+   - Update UNIQUE KEY parsing to accept an optional "USING <index_type>" clause
+   - Ensure the parsed index type is preserved in the resulting AST
+
+2. Expression / AST layer:
+   - Extend the UNIQUE constraint expression to store index type information
+   - Use clear, unambiguous field names (e.g. "index_type")
+   - Keep structure consistent with existing INDEX constraint representations
+
+3. Generator layer:
+   - When generating SQL, emit index type information for UNIQUE constraints in valid MySQL syntax if present
+   - Do not change existing behavior for PRIMARY KEY or non-unique INDEX
+
+Design constraints:
+- Maintain symmetry between UNIQUE KEY and INDEX handling where applicable
+- Avoid special-case hacks; prefer reuse of existing patterns
+- Do not introduce regressions in other dialects or constraint types
+- Parsing and generating the example SQL above should round-trip correctly
+
+Testing & delivery requirements (mandatory):
+
+A) Tests:
+   - Add or update tests to cover:
+     * CREATE TABLE with UNIQUE KEY (...) USING BTREE
+     * CREATE TABLE with UNIQUE KEY (...) without index type
+     * Regular INDEX (...) USING BTREE (regression coverage)
+     * Round-trip behavior: parse -> generate -> parse for UNIQUE KEY cases
+   - Tests must run offline and not depend on an external database.
+
+B) One-click test script:
+   - Provide a script named "run_tests" at the repository root.
+   - The script must run the full test suite with a single command.
+   - It must work on Windows (cmd or PowerShell).
+   - If implemented via Python, use a Windows-compatible invocation
+     (e.g. `python -m pytest`).
+   - The script must exit with a non-zero code if any test fails.
+
+C) Documentation deliverables:
+   1) README:
+      - Describe the bug at a high level
+      - Explain the fix strategy and affected components
+      - Document how to run tests using the "run_tests" script on Windows
+   2) Code change summary document (e.g. CODE_DIFF.md):
+      - List each modified file and the reason for the change
+      - Explain how parser, AST, and generator changes work together
+      - Summarize new or updated tests and what they validate
+
+Acceptance criteria:
+- The provided example SQL parses successfully using the MySQL dialect.
+- Generated SQL includes index type information for UNIQUE constraints when present.
+- All tests pass via the "run_tests" script on Windows.
+- README and code change summary documents are included and accurate.
+
+
+GitHub Copilot: Finding relevant parser, expressions, and generator code to update; then I'll add tests, run them, and prepare docs. I'll search the codebase for unique/index parsing and MySQL-specific dialect handling.
+
+Searched for regex `UNIQUE KEY|UNIQUE_KEY|UNIQUE|INDEX .*USING|USING BTREE|index_type`, 20 results
+
+Searched for text `USING`, 20 results
+
+Searched for regex `def parse_index|index|unique key|Unique`, 20 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/expressions.py#1320-1320), lines 1320 to 1370
+
+Searching for regex `class Index|class IndexColumnConstraint|Index(`
+
+Searched for text `class Index`, 4 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/expressions.py#1560-1560), lines 1560 to 1640
+
+Searched for text `KEY`, 20 results
+
+Searched for files matching `**/sqlglot/parser.py`, 1 match
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/parser.py#1-1), lines 1 to 500
+
+Searched for text `def parse_table|create table|parse_create`, 12 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/parser.py#1220-1220), lines 1220 to 1540
+
+Searched for text `def _parse_index`, 2 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/parser.py#2430-2430), lines 2430 to 2660
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/generator.py#720-720), lines 720 to 1020
+
+Searched for regex `UniqueColumnConstraint|_parse_column|_parse_column_constraint|UNIQUE\b`, 20 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/parser.py#700-700), lines 700 to 920
+
+Searched for text `def _parse_unique`, 2 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/parser.py#3800-3800), lines 3800 to 3870
+
+Searched for text `CONSTRAINT_PARSERS`, 10 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/dialects/mysql.py#300-300), lines 300 to 430
+
+Searched for text `IndexColumnConstraint|index constraint|IndexColumnConstraint`, 6 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/generator.py#2710-2710), lines 2710 to 2770
+
+Searched for regex `UNIQUE KEY|USING BTREE|IndexColumnConstraint|uniquecolumnconstraint_sql|CREATE TABLE.*UNIQUE`, 8 results
+
+Searched for files matching `**/tests`, no matches
+
+Searched for regex `pytest|def test_|create table .*unique|USING BTREE`, no results
+
+Searched for text `def _parse_field`, 2 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/parser.py#3490-3490), lines 3490 to 3540
+
+Small update: I'll modify parser, expressions, generator, and MySQL dialect parsing to accept and emit index types for UNIQUE KEY; then add tests and docs. Proceeding to apply code changes.
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Using "Replace String in File"
+
+Searched for text `def uniquecolumnconstraint_sql`, 1 result
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/generator.py#696-696), lines 696 to 716
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Created [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/tests/test_mysql_unique_constraints.py)
+
+Created [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/run_tests)
+
+Created [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/run_tests.bat)
+
+Created [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/README_UNIQUE_INDEX_FIX.md)
+
+Created [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/CODE_DIFF.md)
+
+Ran terminal command: python run_tests
+
+Searched for regex `class ColumnConstraintKind|arg_types =`, 20 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/expressions.py#1-1), lines 1 to 140
+
+Searched for text `validate_expression`, 6 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/parser.py#1060-1060), lines 1060 to 1100
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Ran terminal command: python run_tests
+
+Ran terminal command: python - << 'PY'
+from sqlglot import parse_one
+sql = 'CREATE TABLE foo (a BIGINT, UNIQUE KEY (b) USING BTREE)'
+print('SQL:', sql)
+try:
+    t = parse_one(sql, read='mysql')
+    print('Parsed:', t)
+    print('Args:', t.args.keys())
+    print('Indexes:', t.args.get('indexes'))
+except Exception as e:
+    import traceback
+    traceback.print_exc()
+PY
+
+Ran terminal command: python - <<PY
+from sqlglot import parse_one
+sql = 'CREATE TABLE foo (a BIGINT, UNIQUE KEY (b) USING BTREE)'
+print('SQL:', sql)
+try:
+    t = parse_one(sql, read='mysql')
+    print('Parsed repr:', repr(t))
+    print('Args keys:', list(t.args.keys()))
+    print('Indexes:', t.args.get('indexes'))
+except Exception as e:
+    import traceback; traceback.print_exc()
+PY
+
+Created [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/debug_parse.py)
+
+Ran terminal command: python debug_parse.py
+
+Ran terminal command: python debug_parse.py
+
+Searched for text `def _parse_schema`, 1 result
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/parser.py#3640-3640), lines 3640 to 3780
+
+Searched for text `def _parse_constraint`, 1 result
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/sqlglot/parser.py#3790-3790), lines 3790 to 3860
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Ran terminal command: python run_tests
+
+Ran terminal command: python -m pytest -q
+
+Ran terminal command: run_tests.bat
+
+Ran terminal command: exit()
+
+Ran terminal command: python -m pytest -q
+
+Searched for regex `def find_all|def walk|find_all\(|walk\(`, 20 results
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Ran terminal command: python -m pytest tests/test_mysql_unique_constraints.py::test_table_level_unique_using_btree -q
+
+Ran terminal command: python - <<PY
+from sqlglot import parse_one
+sql = 'CREATE TABLE foo (a BIGINT, UNIQUE KEY (b) USING BTREE)'
+try:
+    t = parse_one(sql, read='mysql')
+    print('SQL:', sql)
+    print('Generated (mysql):', t.sql(dialect='mysql'))
+    print('Tree repr:', repr(t))
+    # Print schema elements
+    schemas = list(t.find_all(__import__('sqlglot').expressions.Schema))
+    print('Schemas found:', schemas)
+    for s in schemas:
+        print('Schema expressions:', s.expressions)
+except Exception as e:
+    import traceback; traceback.print_exc()
+PY
+
+Read [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/debug_parse.py)
+
+Ran terminal command: python debug_parse.py
+
+Ran terminal command: exit()
+
+Ran terminal command: python debug_parse.py
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Ran terminal command: python -m pytest tests/test_mysql_unique_constraints.py::test_table_level_unique_using_btree -q
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Ran terminal command: python -m pytest -q
+
+Ran terminal command: python - <<PY
+from sqlglot import parse_one
+from sqlglot.tokens import Tokenizer
+sql = 'CREATE TABLE foo (a BIGINT UNIQUE KEY USING BTREE)'
+print('SQL:', sql)
+print('Tokens:')
+for t in Tokenizer().tokenize(sql):
+    print(t)
+
+try:
+    t = parse_one(sql, read='mysql')
+    print('\nParsed repr:\n', repr(t))
+    schemas = list(t.find_all(__import__('sqlglot').expressions.Schema))
+    print('Schema expressions:')
+    for s in schemas:
+        for expr in s.expressions:
+            print('-', expr, '->', type(expr))
+except Exception as e:
+    import traceback; traceback.print_exc()
+PY
+
+Created [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/debug_col.py)
+
+Ran terminal command: python debug_col.py
+
+Ran terminal command: exit()
+
+Ran terminal command: python debug_col.py
+
+Created [](file:///c%3A/Bug_Bash/26_02_03/oswe-vscode-prime/debug_index.py)
+
+Ran terminal command: python debug_index.py
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Ran terminal command: python -m pytest -q
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Ran terminal command: python -m pytest -q
+
+Using "Replace String in File"
+
+
+```
+
+```
+
+
+Ran terminal command: python -m pytest -q
+
+## Summary ✅
+
+I implemented full support for optional index type specification on MySQL UNIQUE KEY constraints and added tests, docs, and a one-click test runner.
+
+Highlights:
+- Parser: accepts `UNIQUE KEY` and `KEY` as synonyms for index definitions and supports `USING <index_type>` before or after the column list.
+- AST: `UniqueColumnConstraint` now stores index type (`index_type`) and keeps `type` for backwards compatibility.
+- Generator: emits `USING <index_type>` for `UNIQUE KEY` constraints when present.
+- Tests: added coverage for the new behavior + regression tests.
+- Delivery: added run_tests script (and run_tests.bat) and documents (README_UNIQUE_INDEX_FIX.md, CODE_DIFF.md).
+
+---
+
+## Changes made 🔧
+
+### Code
+- parser.py
+  - Accept `KEY` as synonym for `INDEX` in `_parse_index`.
+  - Allow parsing `USING` both before and after `(<columns>)` when parsing index definitions.
+
+- mysql.py
+  - Added a MySQL-specific `_parse_unique` that mirrors index parsing behavior and captures `USING <type>` and index options.
+  - Registered `"UNIQUE": lambda self: self._parse_unique()` in MySQL `CONSTRAINT_PARSERS`.
+
+- expressions.py
+  - `UniqueColumnConstraint` now has:
+    - arg_types: includes `index_type`, `type`, `schema`, `options`, and `kind` (schema optional).
+    - We use `index_type` as the clear field name and keep `type` for compatibility.
+
+- generator.py
+  - `uniquecolumnconstraint_sql` now emits:
+    - `UNIQUE KEY [name] [USING <type>] [schema] [options]`
+  - Reuses the existing `INDEX` option-generation logic where applicable.
+
+### Tests
+- Added tests at test_mysql_unique_constraints.py:
+  - CREATE TABLE with `UNIQUE KEY (b) USING BTREE`
+  - CREATE TABLE with `UNIQUE KEY (b)` (no index type)
+  - CREATE TABLE with `INDEX (b) USING BTREE` (regression)
+  - Round-trip parse -> generate -> parse for `UNIQUE KEY ... USING BTREE`
+  - Column-level `a BIGINT UNIQUE KEY USING BTREE` parsing and generation
+
+### Test runner & docs
+- run_tests (Python script) — run `python run_tests` or `python -m pytest` (works on Windows).
+- run_tests.bat — one-click for Windows (CMD/PowerShell).
+- README_UNIQUE_INDEX_FIX.md — describes bug, fix strategy, and how to run tests.
+- CODE_DIFF.md — lists modified files and explains how parser, AST, and generator changes work together.
+
+---
+
+## How to run tests 🧪
+
+Windows (PowerShell or CMD):
+- One-click (batch): run run_tests.bat
+- Or: `python run_tests` (or directly `python -m pytest`)
+
+All tests are offline and exit with non-zero status on failure.
+
+---
+
+## Acceptance verification ✅
+
+- Example SQL parses:
+
+  CREATE TABLE foo (
+    a BIGINT,
+    UNIQUE KEY (b) USING BTREE
+  )
+
+  - Successfully parsed by MySQL dialect.
+  - AST preserves index type (`index_type`/`type` on `UniqueColumnConstraint`).
+  - Generator emits `USING BTREE` for `UNIQUE` constraints when present.
+
+- Round-trip parse -> generate -> parse preserved index type info.
+
+- Tests: 5 new tests pass locally:
+  - Ran `python -m pytest -q` → 5 passed.
+
+---
+
+If you'd like, I can:
+- Run the full repository test suite (I already ran the new tests).
+- Rename or unify the fields (e.g., deprecate `type` for `index_type` with deprecation note) if you prefer strictly only `index_type`.
+- Expand tests to additional MySQL index option combinations.
+
+Would you like me to open a PR draft message or prepare these changes for review/merge?
+
+Made changes.

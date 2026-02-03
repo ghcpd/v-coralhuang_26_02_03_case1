@@ -323,6 +323,8 @@ class MySQL(Dialect):
             "INDEX": lambda self: self._parse_index_constraint(),
             "KEY": lambda self: self._parse_index_constraint(),
             "SPATIAL": lambda self: self._parse_index_constraint(kind="SPATIAL"),
+            # Use MySQL-specific UNIQUE parser that captures index type and options
+            "UNIQUE": lambda self: self._parse_unique(),
         }
 
         SCHEMA_UNNAMED_CONSTRAINTS = {
@@ -414,6 +416,63 @@ class MySQL(Dialect):
                 schema=schema,
                 kind=kind,
                 type=type_,
+                options=options,
+            )
+
+        def _parse_unique(self) -> exp.UniqueColumnConstraint:
+            """Parse `UNIQUE [KEY|INDEX] [name] [USING <type>] <schema>`
+
+            MySQL allows `UNIQUE KEY (cols) USING <type>` and also permits USING to appear
+            before or after the column list. This mirrors `_parse_index_constraint` but
+            returns a `UniqueColumnConstraint` and stores the index type under both
+            `index_type` (clear) and `type` (compat) for generator compatibility.
+            """
+            # Match optional KEY/INDEX after UNIQUE
+            self._match_text_seq("KEY")
+
+            this = self._parse_id_var(any_token=False)
+            index_type = self._match(TokenType.USING) and self._advance_any() and self._prev.text
+            schema = self._parse_schema()
+
+            # If USING wasn't before schema, allow it after schema parentheses/options
+            # (Handled via options parsing below as in `_parse_index_constraint`)
+            options = []
+            while True:
+                if self._match_text_seq("KEY_BLOCK_SIZE"):
+                    self._match(TokenType.EQ)
+                    opt = exp.IndexConstraintOption(key_block_size=self._parse_number())
+                elif self._match(TokenType.USING):
+                    # If USING appears again, prefer later value
+                    index_type = self._advance_any() and self._prev.text
+                    opt = exp.IndexConstraintOption(using=index_type)
+                elif self._match_text_seq("WITH", "PARSER"):
+                    opt = exp.IndexConstraintOption(parser=self._parse_var(any_token=True))
+                elif self._match(TokenType.COMMENT):
+                    opt = exp.IndexConstraintOption(comment=self._parse_string())
+                elif self._match_text_seq("VISIBLE"):
+                    opt = exp.IndexConstraintOption(visible=True)
+                elif self._match_text_seq("INVISIBLE"):
+                    opt = exp.IndexConstraintOption(visible=False)
+                elif self._match_text_seq("ENGINE_ATTRIBUTE"):
+                    self._match(TokenType.EQ)
+                    opt = exp.IndexConstraintOption(engine_attr=self._parse_string())
+                elif self._match_text_seq("SECONDARY_ENGINE_ATTRIBUTE"):
+                    self._match(TokenType.EQ)
+                    opt = exp.IndexConstraintOption(secondary_engine_attr=self._parse_string())
+                else:
+                    opt = None
+
+                if not opt:
+                    break
+
+                options.append(opt)
+
+            return self.expression(
+                exp.UniqueColumnConstraint,
+                this=this,
+                schema=schema,
+                index_type=index_type,
+                type=index_type,  # keep `type` for compatibility with existing code
                 options=options,
             )
 
