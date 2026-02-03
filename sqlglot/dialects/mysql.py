@@ -323,6 +323,7 @@ class MySQL(Dialect):
             "INDEX": lambda self: self._parse_index_constraint(),
             "KEY": lambda self: self._parse_index_constraint(),
             "SPATIAL": lambda self: self._parse_index_constraint(kind="SPATIAL"),
+            "UNIQUE": lambda self: self._parse_unique(),
         }
 
         SCHEMA_UNNAMED_CONSTRAINTS = {
@@ -509,6 +510,14 @@ class MySQL(Dialect):
                 collate = None
 
             return self.expression(exp.SetItem, this=charset, collate=collate, kind="NAMES")
+
+        def _parse_unique(self) -> exp.UniqueColumnConstraint:
+            self._match_text_seq("KEY")
+            schema = self._parse_schema(self._parse_id_var(any_token=False))
+            index_type = self._match(TokenType.USING) and self._advance_any() and self._prev.text
+            return self.expression(
+                exp.UniqueColumnConstraint, this=schema, index_type=index_type
+            )
 
         def _parse_type(self) -> t.Optional[exp.Expression]:
             # mysql binary is special and can work anywhere, even in order by operations
