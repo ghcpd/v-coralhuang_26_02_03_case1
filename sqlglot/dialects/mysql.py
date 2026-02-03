@@ -322,8 +322,8 @@ class MySQL(Dialect):
             "FULLTEXT": lambda self: self._parse_index_constraint(kind="FULLTEXT"),
             "INDEX": lambda self: self._parse_index_constraint(),
             "KEY": lambda self: self._parse_index_constraint(),
+            "UNIQUE": lambda self: self._parse_index_constraint(kind="UNIQUE"),
             "SPATIAL": lambda self: self._parse_index_constraint(kind="SPATIAL"),
-            "UNIQUE": lambda self: self._parse_unique(),
         }
 
         SCHEMA_UNNAMED_CONSTRAINTS = {
@@ -331,6 +331,7 @@ class MySQL(Dialect):
             "FULLTEXT",
             "INDEX",
             "KEY",
+            "UNIQUE",
             "SPATIAL",
         }
 
@@ -367,22 +368,17 @@ class MySQL(Dialect):
             self._match_r_paren()
             return self.expression(exp.ColumnPrefix, this=this, expression=expression)
 
-        def _parse_unique(self) -> exp.UniqueColumnConstraint:
-            self._match_texts({"INDEX", "KEY"})
-            this = self._parse_id_var(any_token=False)
-            schema = self._parse_schema(self._parse_id_var(any_token=False))
-            index_type = self._match(TokenType.USING) and self._advance_any() and self._prev.text
-            return self.expression(
-                exp.UniqueColumnConstraint,
-                this=schema,
-                index_type=index_type,
-            )
-
         def _parse_index_constraint(
             self, kind: t.Optional[str] = None
         ) -> exp.IndexColumnConstraint:
             if kind:
-                self._match_texts({"INDEX", "KEY"})
+                # kind may be 'UNIQUE', 'FULLTEXT', 'SPATIAL' or None
+                if kind and kind.upper() == "UNIQUE":
+                    self._match_text_seq("UNIQUE")
+                    # optional KEY/INDEX after UNIQUE
+                    self._match_texts({"INDEX", "KEY"})
+                else:
+                    self._match_texts({"INDEX", "KEY"})
 
             this = self._parse_id_var(any_token=False)
             type_ = self._match(TokenType.USING) and self._advance_any() and self._prev.text
@@ -649,13 +645,6 @@ class MySQL(Dialect):
             if expression.expressions:
                 return self.expressions(expression, sep=" XOR ")
             return super().xor_sql(expression)
-
-        def uniquecolumnconstraint_sql(self, expression: exp.UniqueColumnConstraint) -> str:
-            this = self.sql(expression, "this")
-            this = f" {this}" if this else ""
-            index_type = self.sql(expression, "index_type")
-            index_type = f" USING {index_type}" if index_type else ""
-            return f"UNIQUE KEY{this}{index_type}"
 
         def jsonarraycontains_sql(self, expression: exp.JSONArrayContains) -> str:
             return f"{self.sql(expression, 'this')} MEMBER OF({self.sql(expression, 'expression')})"
