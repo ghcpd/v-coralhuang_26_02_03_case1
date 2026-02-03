@@ -1354,7 +1354,7 @@ class TitleColumnConstraint(ColumnConstraintKind):
 
 
 class UniqueColumnConstraint(ColumnConstraintKind):
-    arg_types = {"this": False}
+    arg_types = {"this": False, "type": False}
 
 
 class UppercaseColumnConstraint(ColumnConstraintKind):

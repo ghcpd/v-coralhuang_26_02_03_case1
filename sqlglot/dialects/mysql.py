@@ -703,3 +703,10 @@ class MySQL(Dialect):
                 limit_offset = f"{offset}, {limit}" if offset else limit
                 return f" LIMIT {limit_offset}"
             return ""
+
+        def uniquecolumnconstraint_sql(self, expression: exp.UniqueColumnConstraint) -> str:
+            this = self.sql(expression, "this")
+            this = f" {this}" if this else ""
+            type_ = self.sql(expression, "type")
+            type_ = f" USING {type_}" if type_ else ""
+            return f"UNIQUE KEY{this}{type_}"
