@@ -322,6 +322,7 @@ class MySQL(Dialect):
             "FULLTEXT": lambda self: self._parse_index_constraint(kind="FULLTEXT"),
             "INDEX": lambda self: self._parse_index_constraint(),
             "KEY": lambda self: self._parse_index_constraint(),
+            "UNIQUE": lambda self: self._parse_index_constraint(kind="UNIQUE"),
             "SPATIAL": lambda self: self._parse_index_constraint(kind="SPATIAL"),
         }
 
@@ -330,6 +331,7 @@ class MySQL(Dialect):
             "FULLTEXT",
             "INDEX",
             "KEY",
+            "UNIQUE",
             "SPATIAL",
         }
 
@@ -370,7 +372,13 @@ class MySQL(Dialect):
             self, kind: t.Optional[str] = None
         ) -> exp.IndexColumnConstraint:
             if kind:
-                self._match_texts({"INDEX", "KEY"})
+                # kind may be 'UNIQUE', 'FULLTEXT', 'SPATIAL' or None
+                if kind and kind.upper() == "UNIQUE":
+                    self._match_text_seq("UNIQUE")
+                    # optional KEY/INDEX after UNIQUE
+                    self._match_texts({"INDEX", "KEY"})
+                else:
+                    self._match_texts({"INDEX", "KEY"})
 
             this = self._parse_id_var(any_token=False)
             type_ = self._match(TokenType.USING) and self._advance_any() and self._prev.text
